@@ -2,28 +2,45 @@
 #include "infra/util/BitLogic.hpp"
 #include "infra/util/ReallyAssert.hpp"
 #include <bitset>
+#include <utility>
 
 namespace infra
 {
-    Hub75Bitmap::Hub75Bitmap(infra::ByteRange buffer, infra::Vector size, infra::Vector panelSize)
+    namespace
+    {
+        void ClearBuffer(infra::ByteRange buffer)
+        {
+            for (auto i = 0; i != buffer.size() / 2; ++i)
+            {
+                buffer[i * 2 + 0] = 0x00;
+                buffer[i * 2 + 1] = 0x40;
+            }
+        }
+    }
+
+    Hub75Bitmap::Hub75Bitmap(infra::ByteRange buffer, infra::ByteRange displayBuffer, infra::Vector size, infra::Vector panelSize)
         : infra::Bitmap(size)
-        , panelSize(panelSize)
         , buffer(buffer)
+        , displayBuffer(displayBuffer)
+        , panelSize(panelSize)
         , blockSize(size.deltaX / 32)
     {
         assert(size.deltaY % 32 == 0);
         assert(buffer.size() == BufferSize(size.deltaX, size.deltaY));
+        assert(displayBuffer.size() == buffer.size());
 
-        Clear();
+        ClearBuffer(buffer);
+        ClearBuffer(displayBuffer);
     }
 
     void Hub75Bitmap::Clear()
     {
-        for (auto i = 0; i != buffer.size() / 2; ++i)
-        {
-            buffer[i * 2 + 0] = 0x00;
-            buffer[i * 2 + 1] = 0x40;
-        }
+        ClearBuffer(buffer);
+    }
+
+    void Hub75Bitmap::SwapBuffers()
+    {
+        std::swap(buffer, displayBuffer);
     }
 
     infra::Colour Hub75Bitmap::PixelColour(infra::Point position) const

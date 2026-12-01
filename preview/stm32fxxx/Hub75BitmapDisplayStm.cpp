@@ -2,6 +2,7 @@
 #include "hal/interfaces/Gpio.hpp"
 #include "hal_st/stm32fxxx/GpioStm.hpp"
 #include "infra/event/EventDispatcher.hpp"
+#include "infra/util/ReallyAssert.hpp"
 #include "preview/interfaces/BitmapCanvas.hpp"
 #include "preview/interfaces/BitmapPainter.hpp"
 #include "services/tracer/GlobalTracer.hpp"
@@ -25,13 +26,43 @@ namespace hal
 
     void Hub75BitmapDisplayStm::Paint(services::View& view, infra::Region region, infra::Function<void()> onDone)
     {
+        really_assert(!pendingPaint);
+
+        // The inactive buffer is still waiting to be swapped in, so it can't be reused yet
+        if (waitingForSwap)
+            pendingPaint.emplace(PendingPaint{ view, region, onDone });
+        else
+            DrawAndRequestSwap(view, region, onDone);
+    }
+
+    void Hub75BitmapDisplayStm::DrawAndRequestSwap(services::View& view, infra::Region region, infra::Function<void()> onDone)
+    {
         bitmap.Clear();
         hal::BitmapPainterCanonical painter;
         services::BitmapCanvas canvas(bitmap, painter);
         view.Paint(canvas, region);
         painter.WaitUntilDrawingFinished();
 
-        infra::EventDispatcher::Instance().Schedule(onDone);
+        paintDone = onDone;
+        waitingForSwap = true;
+        swapRequested = true;
+    }
+
+    void Hub75BitmapDisplayStm::SwapDone()
+    {
+        waitingForSwap = false;
+
+        auto onDone = paintDone;
+        paintDone = nullptr;
+        if (onDone)
+            onDone();
+
+        if (pendingPaint)
+        {
+            auto next = *pendingPaint;
+            pendingPaint = std::nullopt;
+            DrawAndRequestSwap(next.view, next.region, next.onDone);
+        }
     }
 
     void Hub75BitmapDisplayStm::SetAddress()
@@ -49,7 +80,7 @@ namespace hal
 
         SetAddress();
 
-        auto blockRange = infra::Head(infra::DiscardHead(infra::MakeConst(bitmap.buffer), block * blockSize), blockSize);
+        auto blockRange = infra::Head(infra::DiscardHead(infra::MakeConst(bitmap.displayBuffer), block * blockSize), blockSize);
 
         channel.StartTransmit(blockRange);
         timerTransmit.Start();
@@ -64,7 +95,19 @@ namespace hal
 
         ++block;
         if (block == blockCount)
+        {
             block = 0;
+
+            if (swapRequested)
+            {
+                bitmap.SwapBuffers();
+                swapRequested = false;
+                infra::EventDispatcher::Instance().Schedule([this]()
+                    {
+                        SwapDone();
+                    });
+            }
+        }
 
         goe.ResetConfig();
         goe.ConfigPeripheral(hal::PinConfigTypeStm::timerChannel1, 1);

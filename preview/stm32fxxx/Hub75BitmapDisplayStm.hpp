@@ -11,6 +11,8 @@
 #include "preview/interfaces/ViewPainter.hpp"
 #include "stm32f7xx.h"
 #include "stm32f7xx_hal.h"
+#include <atomic>
+#include <optional>
 
 namespace hal
 {
@@ -35,6 +37,15 @@ namespace hal
         virtual void SetAddress();
 
     private:
+        struct PendingPaint
+        {
+            services::View& view;
+            infra::Region region;
+            infra::Function<void()> onDone;
+        };
+
+        void DrawAndRequestSwap(services::View& view, infra::Region region, infra::Function<void()> onDone);
+        void SwapDone();
         void DisplayStep();
         void TransferComplete();
 
@@ -46,6 +57,13 @@ namespace hal
 
     private:
         hal::DmaStm& dma;
+
+        // Painting only touches the inactive buffer. The buffers are swapped by the interrupt after the last block
+        // of a scan, so the panel never shows a partially painted frame.
+        std::atomic<bool> swapRequested{ false };
+        bool waitingForSwap = false;
+        infra::Function<void()> paintDone;
+        std::optional<PendingPaint> pendingPaint;
 
         hal::GpioPinStm gp0{ hal::Port::D, 0 };
         hal::GpioPinStm gp1{ hal::Port::D, 1 };
