@@ -35,6 +35,30 @@ namespace hal
             DrawAndRequestSwap(view, region, onDone);
     }
 
+    infra::Bitmap& Hub75BitmapDisplayStm::DrawingBitmap()
+    {
+        return bitmap;
+    }
+
+    void Hub75BitmapDisplayStm::BeginFrame()
+    {
+        // The interrupt clears swapRequested once the swap is done; until then the drawing buffer is the frame that is about to be shown
+        while (swapRequested)
+        {}
+
+        if (waitingForSwap)
+            SwapDone();
+
+        bitmap.Clear();
+    }
+
+    void Hub75BitmapDisplayStm::PresentFrame(infra::Function<void()> onDone)
+    {
+        paintDone = onDone;
+        waitingForSwap = true;
+        swapRequested = true;
+    }
+
     void Hub75BitmapDisplayStm::DrawAndRequestSwap(services::View& view, infra::Region region, infra::Function<void()> onDone)
     {
         bitmap.Clear();
@@ -43,9 +67,7 @@ namespace hal
         view.Paint(canvas, region);
         painter.WaitUntilDrawingFinished();
 
-        paintDone = onDone;
-        waitingForSwap = true;
-        swapRequested = true;
+        PresentFrame(onDone);
     }
 
     void Hub75BitmapDisplayStm::SwapDone()

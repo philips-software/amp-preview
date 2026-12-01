@@ -33,6 +33,12 @@ namespace hal
 
         virtual void Paint(services::View& view, infra::Region region, infra::Function<void()> onDone) override;
 
+        // Alternative to Paint for drawing directly: draw on DrawingBitmap() after BeginFrame(), then call PresentFrame().
+        // BeginFrame waits (at most one scan of the panel) until the previously presented frame is on the panel.
+        infra::Bitmap& DrawingBitmap();
+        void BeginFrame();
+        void PresentFrame(infra::Function<void()> onDone);
+
     protected:
         virtual void SetAddress();
 
