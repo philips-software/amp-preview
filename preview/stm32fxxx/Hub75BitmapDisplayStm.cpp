@@ -18,7 +18,7 @@ namespace hal
         : bitmap(bitmap)
         , dma(dma)
     {
-        outputEnable.SetPulse(50, 100);
+        outputEnable.SetPulse(20, 100);
         timerPwmOutputEnable.StartTimer();
         outputEnable.Start();
 
