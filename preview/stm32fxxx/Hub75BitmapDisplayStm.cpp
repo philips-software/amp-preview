@@ -9,6 +9,11 @@
 
 namespace hal
 {
+    namespace
+    {
+        constexpr uint32_t maxSwapWaitSpins = 2'000'000;
+    }
+
     Hub75BitmapDisplayStm::Hub75BitmapDisplayStm(infra::Hub75Bitmap& bitmap, hal::DmaStm& dma)
         : bitmap(bitmap)
         , dma(dma)
@@ -43,7 +48,8 @@ namespace hal
     void Hub75BitmapDisplayStm::BeginFrame()
     {
         // The interrupt clears swapRequested once the swap is done; until then the drawing buffer is the frame that is about to be shown
-        while (swapRequested)
+        // Bounded, so a stalled scan can't hang the firmware; a scan normally takes about 3 ms
+        for (uint32_t spins = 0; swapRequested && spins != maxSwapWaitSpins; ++spins)
         {}
 
         if (waitingForSwap)
