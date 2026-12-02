@@ -50,7 +50,8 @@ namespace hal
         // The interrupt clears swapRequested once the swap is done; until then the drawing buffer is the frame that is about to be shown
         // Bounded, so a stalled scan can't hang the firmware; a scan normally takes about 3 ms
         for (uint32_t spins = 0; swapRequested && spins != maxSwapWaitSpins; ++spins)
-        {}
+        {
+        }
 
         if (waitingForSwap)
             SwapDone();
@@ -107,6 +108,9 @@ namespace hal
         goe.Config(hal::PinConfigType::output, true);
 
         SetAddress();
+
+        // A transfer error leaves error flags set and the stream disabled; without clearing them the stream never starts again and the panel stays dark
+        DMA2->LIFCR = DMA_LIFCR_CFEIF1 | DMA_LIFCR_CDMEIF1 | DMA_LIFCR_CTEIF1 | DMA_LIFCR_CHTIF1 | DMA_LIFCR_CTCIF1;
 
         auto blockRange = infra::Head(infra::DiscardHead(infra::MakeConst(bitmap.displayBuffer), block * blockSize), blockSize);
 
